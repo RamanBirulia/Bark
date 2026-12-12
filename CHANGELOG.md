@@ -24,6 +24,22 @@ Zoom shortcuts show the current percentage on the focused page, including in spl
 - The space bar at the bottom of the sidebar shows which space is current, as in Arc: that space's icon or emoji is at full strength and the others are faded and grey, hovering one brings it part way back, and a swipe between spaces cross-fades them
 - The sidebar button beside the window's traffic lights sits a little more than one light's gap past them, as in Arc. On macOS 26, whose lights are larger and further apart, it no longer touches the green button. On macOS 15 it stays where it was in the sidebar, and the hidden sidebar's floating panel now puts it there too instead of 8 points further right
 
+## 2.1.1
+
+Pawl Vault autofill works across Okta MFA, GitHub 2FA and standard email/password sign-ins, idle tabs sleep automatically to save memory, window screen sharing works in web calls, `⌘⇧T` restores closed tabs with their history, and the `⌘T` command bar renders sharply on Retina displays.
+
+### Added
+
+- Automatic tab hibernation puts idle background tabs to sleep while keeping a live snapshot and full back/forward navigation history, with inactivity settings in Settings → General, per-tab Keep Awake controls and sleeping-tab indicators in the sidebar
+
+### Fixed
+
+- Pawl Vault autofill now recognizes Okta Classic MFA (`name="answer"`) and Okta Identity Engine passcode prompts without misclassifying password or card CVC fields, fills both username and password on standard email/password forms, and is no longer blocked by lazily created find-bar views
+- Window screen sharing during browser calls now declares `NSScreenCaptureUsageDescription` in the app bundle so macOS grants Screen Recording permission instead of sharing a black window
+- Reopening a closed tab with `⌘⇧T` restores its navigation history and tab placement accurately
+- The `⌘T` command bar and anchored URL panel align to Retina backing pixels and avoid blurred offscreen shadow layers so text and icons stay crisp
+- Background tabs, window teardown and password/vault state handling avoid leaks, stale caches and unnecessary work during navigation
+
 ## 2.1.0
 
 Web pages move to Chromium 159. Passwords are offered at the login field, one account choice carries through the whole sign-in, and zooming a Peek leaves the page beneath it alone.
