@@ -191,3 +191,61 @@ struct MeetingTimelineTests {
         #expect(late.allDay.map(\.id) == ["tomorrow"])
     }
 }
+
+struct LiveMeetingScheduleTests {
+    private let event = meeting("upcoming", now + 420, now + 900, link: meet)
+
+    @Test func switchingLeadTimeImmediatelyReprojectsTheSameEvents() {
+        let calendar = [event]
+        let short = LiveMeetingSchedule(meetings: calendar, at: now, leadMinutes: 2, hidden: [])
+        #expect(short.rows.isEmpty)
+        #expect(short.nextTransition == now + 300)
+        let long = LiveMeetingSchedule(meetings: calendar, at: now, leadMinutes: 10, hidden: [])
+        #expect(long.rows.map(\.id) == [event.id])
+        #expect(long.rows.first?.minutesToStart == 7)
+        #expect(LiveMeetingSchedule(meetings: calendar, at: now, leadMinutes: 2, hidden: []).rows.isEmpty)
+    }
+
+    @Test(arguments: [2, 5, 10])
+    func appearanceStartAndEndBoundaries(lead: Int) {
+        let appearedAt = event.start - Double(lead * 60)
+        func schedule(_ time: Date) -> LiveMeetingSchedule {
+            LiveMeetingSchedule(meetings: [event], at: time, leadMinutes: lead, hidden: [])
+        }
+        #expect(schedule(appearedAt - 0.001).rows.isEmpty)
+        #expect(schedule(appearedAt).rows.first?.minutesToStart == lead)
+        #expect(schedule(event.start - 0.001).rows.first?.minutesToStart == 1)
+        #expect(schedule(event.start).rows.count == 1)
+        #expect(schedule(event.start).rows.first?.minutesToStart == nil)
+        #expect(schedule(event.end).rows.isEmpty)
+    }
+
+    @Test func overlappingLongMeetingAndEqualStartsHaveAStableOrder() {
+        let ongoing = meeting("ongoing", now - 80_000, now + 600, link: meet)
+        let a = meeting("a", now + 30, now + 600, link: meet)
+        let b = meeting("b", now + 30, now + 600, link: meet)
+        let ordinary = meeting("ordinary", now, now + 600)
+        let inPerson = Meeting(id: "room", title: "Room", start: now + 30, end: now + 600, location: "Room 1")
+        let allDay = meeting("all-day", now, now + 600, allDay: true, link: meet)
+        let events = [b, a, ongoing, ordinary, inPerson, allDay]
+        #expect(LiveMeetingSchedule(meetings: events, at: now, leadMinutes: 5, hidden: []).rows.map(\.id)
+                == ["ongoing", "a", "b", "room"])
+        #expect(LiveMeetingSchedule(meetings: events, at: now, leadMinutes: 5, hidden: ["b"]).rows.map(\.id)
+                == ["ongoing", "a", "room"])
+    }
+
+    @Test func extractsOrderedHTTPSLinksFromHTMLAndVideoEntryPoints() {
+        let primary = URL(string: "https://global.gotomeeting.com/join/123456789")!
+        let links = ConferenceLink.links(video: [primary], url: nil, location: "https://whereby.com/a-room",
+            notes: "<a href='https://zoom.us/j/123?pwd=one&amp;other=two'>Join</a> http://zoom.us/j/123 https://zoom.us.evil.test/j/123 https://whereby.com/download")
+        #expect(links.map(\.absoluteString) == [
+            primary.absoluteString, "https://whereby.com/a-room", "https://zoom.us/j/123?pwd=one&other=two"
+        ])
+        #expect(ConferenceLink.find(url: nil, location: nil,
+            notes: "<a href='https://zoom.us:443/j/123?pwd=ABC!'>Join</a>")?.absoluteString
+            == "https://zoom.us:443/j/123?pwd=ABC!")
+        #expect(ConferenceLink.find(url: nil, location: nil,
+            notes: "<a href='https://zoom.us/j/123?pwd=ABC&apos;def&amp;foo=1'>Join</a>")?.absoluteString
+            == URL(string: "https://zoom.us/j/123?pwd=ABC'def&foo=1")?.absoluteString)
+    }
+}
