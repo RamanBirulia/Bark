@@ -113,7 +113,8 @@ private struct LiveMeetingCard: View {
     private var narrowSidebar: Bool { window.sidebarContentWidth < 190 }
 
     private var summary: some View {
-        let showsJoin = meeting.conferenceURL != nil
+        let link = meeting.conferenceURL
+        let showsJoin = link != nil
         let separateTime = expanded && narrowSidebar && showsJoin
         return ZStack(alignment: .topTrailing) {
             Button(action: toggleDetails) {
@@ -150,15 +151,18 @@ private struct LiveMeetingCard: View {
             .accessibilityValue("\(timeRange), \(status), \(expanded ? "Expanded" : "Collapsed")")
             .accessibilityHint(expanded ? "Hide meeting details" : "Show meeting details")
 
-            if showsJoin { joinButton.padding(.trailing, NookDesign.Spacing.xs) }
+            if let link { joinButton(for: link).padding(.trailing, NookDesign.Spacing.xs) }
         }
     }
 
     private let joinWidth: CGFloat = 40
 
-    private var joinButton: some View {
-        Button(action: join) {
-            Text("Join")
+    private func joinButton(for link: URL) -> some View {
+        let hasTab = tabs.googleMeetTab(for: link, in: window) != nil
+        let buttonLabel: LocalizedStringKey = hasTab ? "Open" : "Join"
+        let actionLabel: LocalizedStringKey = hasTab ? "Open \(title)" : "Join \(title)"
+        return Button(action: join) {
+            Text(buttonLabel)
                 .font(NookDesign.Font.secondary.weight(.semibold))
                 .foregroundStyle(colorScheme == .dark ? Color.black : Color.white)
                 .frame(width: joinWidth, height: NookDesign.Size.addressButton)
@@ -166,8 +170,8 @@ private struct LiveMeetingCard: View {
                 .contentShape(NookDesign.Radius.shape(NookDesign.Radius.sm))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Join \(title)")
-        .help("Join \(title)")
+        .accessibilityLabel(actionLabel)
+        .help(actionLabel)
         .frame(height: headerHeight)
     }
 
@@ -390,8 +394,9 @@ private struct LiveMeetingCard: View {
 
     private func join() {
         // A refresh can replace a link between SwiftUI layout and the button action.
-        guard let link = calendar.rows.first(where: { $0.id == row.id })?.meeting.conferenceURL else { return }
-        open(link)
+        guard eligible,
+              let link = calendar.rows.first(where: { $0.id == row.id })?.meeting.conferenceURL else { return }
+        tabs.openConference(link, in: window)
     }
 
     private func open(_ url: URL) {

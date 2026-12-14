@@ -787,7 +787,7 @@ public final class NookSettingsService {
             webSearchContextSizeKey: "medium",
             showLinkStatusBarKey: true,
             favoritePreviewsKey: true,
-            groupLiveCalendarEventsKey: true,
+            groupLiveCalendarEventsKey: false,
             favoriteMeetingsAndMailKey: true,
             themeTranslucencyKey: false,
             searchPageTextInHistoryKey: true,

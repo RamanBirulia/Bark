@@ -1,5 +1,7 @@
 // Licensed under GPL-3.0. See LICENSE.
 import Foundation
+import Observation
+import Synchronization
 import Testing
 @testable import NookWeb
 
@@ -247,5 +249,99 @@ struct LiveMeetingScheduleTests {
         #expect(ConferenceLink.find(url: nil, location: nil,
             notes: "<a href='https://zoom.us/j/123?pwd=ABC&apos;def&amp;foo=1'>Join</a>")?.absoluteString
             == URL(string: "https://zoom.us/j/123?pwd=ABC'def&foo=1")?.absoluteString)
+    }
+}
+
+@MainActor
+struct LiveCalendarMeetTabTests {
+    private let invite = URL(string: meet + "?authuser=1")!
+    private let sameCall = URL(string: meet + "/?hs=122#room")!
+
+    @Test func openingAndClosingTheMeetingInvalidatesTheButtonState() throws {
+        let host = try Host()
+        defer { host.cleanup() }
+        let tabs = host.tabs
+        let window = host.window
+        let changes = Mutex(0)
+
+        withObservationTracking {
+            #expect(tabs.googleMeetTab(for: invite, in: window) == nil)
+        } onChange: {
+            changes.withLock { $0 += 1 }
+        }
+        let item = try #require(tabs.openConference(invite, in: window))
+        #expect(window.selectedItemID == item)
+        #expect(changes.withLock { $0 } == 1)
+
+        let page = try #require(tabs.session(for: item)?.navigation as? NativeTestPage)
+        #expect(page.loaded == [invite])
+        let tabCount = host.items().count
+        #expect(tabs.openConference(sameCall, in: window) == item)
+        #expect(host.items().count == tabCount)
+        #expect(page.loaded == [invite])
+
+        withObservationTracking {
+            #expect(tabs.googleMeetTab(for: invite, in: window) == item)
+        } onChange: {
+            changes.withLock { $0 += 1 }
+        }
+        tabs.close(item)
+        try #require(host.native.closes.count == 1)
+        host.native.finishClose(0, admitted: true)
+        #expect(changes.withLock { $0 } == 2)
+        #expect(tabs.googleMeetTab(for: invite, in: window) == nil)
+    }
+
+    @Test func recognizesColdTabsButSkipsBookmarksAndOtherProfiles() throws {
+        let host = try Host()
+        defer { host.cleanup() }
+        let tabs = host.tabs
+        let spaceID = try #require(host.window.spaceID)
+        _ = try #require(tabs.open(url: invite, in: host.window, placement: .background, parent: .pinned(spaceID: spaceID)))
+
+        let otherSpace = try #require(tabs.createSpace(name: "Other", icon: "person", accentHex: "FFFFFF", after: spaceID))
+        let other = BrowserWindowState()
+        host.registry.register(other)
+        tabs.attach(window: other)
+        other.spaceID = otherSpace
+        let otherTab = try #require(tabs.open(url: invite, in: other, placement: .background))
+        #expect(tabs.googleMeetTab(for: invite, in: other) == otherTab)
+        #expect(tabs.googleMeetTab(for: invite, in: host.window) == nil)
+
+        let item = try #require(tabs.open(url: sameCall, in: host.window, placement: .background))
+        #expect(tabs.session(for: item) == nil)
+        #expect(tabs.googleMeetTab(for: invite, in: host.window) == item)
+        #expect(tabs.openConference(invite, in: host.window) == item)
+        #expect(host.window.selectedItemID == item)
+    }
+
+    @Test func reusesAnExistingTabInAnotherWindowAndObservesNavigation() throws {
+        let host = try Host()
+        defer { host.cleanup() }
+        let tabs = host.tabs
+        let other = BrowserWindowState()
+        host.registry.register(other)
+        tabs.attach(window: other)
+        other.spaceID = host.window.spaceID
+
+        let item = try #require(tabs.open(url: sameCall, in: other, placement: .newTab))
+        let session = try #require(tabs.session(for: item))
+        session.navigation?.onEvent?(.started(sameCall))
+        let previous = host.window.selectedItemID
+        #expect(tabs.googleMeetTab(for: URL(string: "https://meet.google.com/xyz-wxyz-xyz")!, in: host.window) == nil)
+        #expect(tabs.openConference(invite, in: host.window) == item)
+        #expect(other.selectedItemID == item)
+        #expect(other.pendingBringToFront)
+        #expect(host.window.selectedItemID == previous)
+
+        let changed = Mutex(false)
+        withObservationTracking {
+            #expect(tabs.googleMeetTab(for: invite, in: host.window) == item)
+        } onChange: {
+            changed.withLock { $0 = true }
+        }
+        session.load(URL(string: "https://meet.google.com/landing")!)
+        #expect(changed.withLock { $0 })
+        #expect(tabs.googleMeetTab(for: invite, in: host.window) == nil)
     }
 }

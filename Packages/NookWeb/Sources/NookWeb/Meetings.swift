@@ -130,6 +130,12 @@ public enum ConferenceLink {
         }
     }
 
+    /// The meeting code is stable across account and other URL parameters.
+    static func googleMeetCode(_ url: URL) -> Substring? {
+        guard url.host?.lowercased() == "meet.google.com", isCall(url) else { return nil }
+        return url.path.split(separator: "/").first
+    }
+
     public static func isCall(_ url: URL) -> Bool {
         guard url.scheme?.lowercased() == "https", url.user == nil, url.password == nil,
               url.port == nil || url.port == 443, let host = url.host?.lowercased() else { return false }
